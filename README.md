@@ -2,8 +2,15 @@
 
 **The manuscript is in review at the moment. We will upload the code and the trained models here after it is accepted.**
 
-This repository belongs to our paper *GamutFuse: Beyond Y-Channel Substitution in RGB–Infrared Fusion with Registration and Hue-Preserving Color Reconstruction* 
+Official PyTorch implementation of **GamutFuse**, a method for fusing RGB and IR
+images. GamutFuse aligns the NIR image to the RGB image, fuses the two in the luminance channel, and
+puts the RGB colour back with a gamut-preserving reconstruction, so the fused image keeps the
+colours of the visible image without clipping.
 
+This repository contains the code and the trained checkpoints needed to reproduce the paper.
+For a step-by-step walkthrough, see [Reproducing the paper](#reproducing-the-paper).
+
+![GamutFuse overview](docs/gamutfuse_overview.svg)
 
 ## Why we built it
 
