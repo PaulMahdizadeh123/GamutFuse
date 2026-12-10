@@ -9,7 +9,7 @@ puts the RGB colour back with a gamut-preserving reconstruction, so the fused im
 colours of the visible image without clipping.
 
 This repository contains the code and the trained checkpoints needed to reproduce the paper.
-
+For a step-by-step walkthrough, see [Reproducing the paper](#reproducing-the-paper).
 
 
 
