@@ -284,5 +284,5 @@ tests/                      unit and end-to-end tests
 MIT License
 
 ## Contact
-Mohammad Mahdizadeh (Paul Mahdizadeh), m.mahdizadeh@newuu.uz
+Mohammad Mahdizadeh (Paul Mahdizadeh), Paul.Mahdizadeh@gmail.com
 
