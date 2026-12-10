@@ -1,22 +1,61 @@
+<div align="center">
+
 # GamutFuse
 
+### Beyond Y-Channel Substitution in RGB-Infrared Fusion with Registration and Hue-Preserving Color Reconstruction
+
+**Mohammad Mahdizadeh** &nbsp;·&nbsp; **Temurbek Mirzayev**
+
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![Python](https://img.shields.io/badge/python-3.10-blue.svg)](https://www.python.org/)
+[![PyTorch](https://img.shields.io/badge/pytorch-2.7-%23ee4c2c)](https://pytorch.org/)
+
+[Overview](#overview) &nbsp;|&nbsp;
+[Installation](#installation) &nbsp;|&nbsp;
+[Quick start](#quick-start) &nbsp;|&nbsp;
+[Models](#pretrained-models) &nbsp;|&nbsp;
+[Datasets](#datasets) &nbsp;|&nbsp;
+[Training](#training) &nbsp;|&nbsp;
+[Reproduction](#reproducing-the-paper) &nbsp;|&nbsp;
+[Citation](#citation)
+
+</div>
+
 > [!CAUTION]
-> **The manuscript is UNDER review at the moment. We will upload the code and the trained models here after it is accepted.**
-> 
-Official PyTorch implementation of **GamutFuse**, a framework for colour-faithful fusion of
+> **The manuscript is under review. The code and the trained models will be uploaded here after it is accepted.**
+
+Official PyTorch implementation of **GamutFuse**, a framework for color-faithful fusion of
 visible (RGB) and infrared images. GamutFuse aligns each unregistered pair, fuses it in the
-luminance channel, and restores colour with a gamut-preserving reconstruction, adding
+luminance channel, and restores color with a gamut-preserving reconstruction, adding
 infrared detail while keeping the hue of the visible image, with no clipping.
 
-This repository contains the code and the trained checkpoints needed to reproduce the paper.
-For a step-by-step walkthrough, see [Reproducing the paper](#reproducing-the-paper).
+## Overview
 
+GamutFuse has three stages:
 
+- **Registration.** The infrared image is aligned to the RGB luminance with a bounded affine
+  transform, estimated separately for every test pair. Already registered pairs are left unchanged.
+- **Luminance fusion.** A U-Net with multi-level channel attention fuses the aligned infrared image
+  and the RGB luminance, guided by ImageNet-pretrained ConvNeXt-Tiny features.
+- **Hue-preserving color reconstruction.** The fused luminance replaces the RGB luminance, and the
+  chroma is restored with a per-pixel scale that keeps every channel inside the displayable gamut.
+
+The release covers five benchmarks: EPFL RGB-NIR Scene (near-infrared) and LLVIP, MSRS, RoadScene
+and TNO (thermal infrared).
+
+## Release status
+
+- [ ] Training and inference code
+- [ ] Pretrained models (EPFL, LLVIP, MSRS, RoadScene, TNO)
+- [ ] Train/test splits of the paper
+- [ ] Unit and end-to-end tests
+
+The sections below document the release.
 
 ## Installation
 
 ```bash
-git clone <this repository>
+git clone <repository-url>
 cd GamutFuse
 conda create -n gamutfuse python=3.10 -y
 conda activate gamutfuse
@@ -24,95 +63,125 @@ pip install -r requirements.txt
 ```
 
 `requirements.txt` pins the tested versions (PyTorch 2.7.1, torchvision 0.22.1, NumPy 1.26.4,
-OpenCV 4.10). For a particular CUDA version, install the matching `torch`/`torchvision` pair from
-[pytorch.org](https://pytorch.org/get-started/locally/) first and then
-`pip install -r requirements-no-torch.txt`. The same applies to NVIDIA containers and DGX systems that
-ship their own PyTorch build.
+OpenCV 4.10).
 
-Check the installation (about 30 s on a GPU machine, a few minutes on CPU):
+<details>
+<summary>Using a specific CUDA version or a preinstalled PyTorch</summary>
+
+Install the matching `torch`/`torchvision` pair from
+[pytorch.org](https://pytorch.org/get-started/locally/) first, then run:
+
+```bash
+pip install -r requirements-no-torch.txt
+```
+
+Do the same on NVIDIA containers and DGX systems that ship their own PyTorch build.
+
+</details>
+
+Verify the installation (about 30 s on a GPU machine, a few minutes on CPU):
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-The CUDA tests are skipped automatically on machines without an NVIDIA GPU.
+CUDA tests are skipped automatically on machines without an NVIDIA GPU.
 
-## Checkpoints
+## Quick start
 
-The `checkpoints/` folder contains the five models used in the paper. All use the ConvNeXt-Tiny backbone,
-were trained with the settings in [Training](#training) (seed 42), and were selected by the lowest
-validation loss.
-
-| File | Training data | Epoch |
-|---|---|---|
-| `gamutfuse_epfl.pth` | EPFL RGB-NIR Scene (main model) | 10 / 20 |
-| `gamutfuse_llvip.pth` | LLVIP | 3 / 20 |
-| `gamutfuse_msrs.pth` | MSRS | 15 / 20 |
-| `gamutfuse_roadscene.pth` | RoadScene | 19 / 20 |
-| `gamutfuse_tno.pth` | TNO | 20 / 20 |
-
-Each file stores the model weights together with the full training record (training configuration,
-train/validation indices, training file names, losses and software versions). Checksums are in
-`checkpoints/SHA256SUMS` (`sha256sum -c SHA256SUMS` inside the folder).
-
-## Data
-
-Download the datasets from their original sources:
-
-- EPFL RGB-NIR Scene dataset: <https://www.epfl.ch/labs/ivrl/research/downloads/rgb-nir-scene-dataset/>
-- LLVIP: <https://github.com/bupt-ai-cz/LLVIP>
-- MSRS: <https://github.com/Linfeng-Tang/MSRS>
-- RoadScene: <https://github.com/hanna-xu/RoadScene>
-- TNO Image Fusion Dataset: <https://figshare.com/articles/dataset/TNO_Image_Fusion_Dataset/1008029>
-
-The code expects one folder of RGB (visible) images and one folder of NIR (or infrared) images; the two
-images of a pair must have the same file name stem (extensions may differ). Supported formats are
-BMP, JPEG, PNG and TIFF, 8 or 16 bit. If the two images of a pair differ in size, the NIR image is
-resized to the RGB size before alignment.
-
-The train/test splits of the paper are listed in `splits/<dataset>_{train,test}.txt`. For LLVIP, the
-paper evaluates every 10th pair of the sorted test list (347 pairs, `splits/llvip_test_subset.txt`).
-`scripts/prepare_split.py` builds the expected folders from a downloaded dataset:
-
-```bash
-# EPFL (category folders with <id>_rgb.tiff / <id>_nir.tiff; pairs are named <category>__<id>.tiff)
-python scripts/prepare_split.py --epfl_root /path/to/nirscene1 --split splits/epfl_train.txt --out datasets/EPFL/train
-python scripts/prepare_split.py --epfl_root /path/to/nirscene1 --split splits/epfl_test.txt  --out datasets/EPFL/test
-
-# Datasets whose visible and infrared images share a file name (LLVIP, MSRS, RoadScene, TNO), e.g. MSRS
-python scripts/prepare_split.py --rgb_dir /path/to/MSRS/test/<visible> --nir_dir /path/to/MSRS/test/<infrared> \
-    --split splits/msrs_test.txt --out datasets/MSRS/test
-```
-
-The result is `datasets/<NAME>/{train,test}/{RGB,NIR}/`. Links are created by default; add `--copy`
-to copy the files instead. Infrared datasets (LLVIP, MSRS, RoadScene, TNO) are used in exactly the
-same way, with the infrared image in place of the NIR image.
-
-## Inference
+Put the RGB images in one folder and the infrared images in another, with matching file names, and
+run:
 
 ```bash
 python main.py --test --use_gpu \
-    --rgb_dir datasets/EPFL/test/RGB --nir_dir datasets/EPFL/test/NIR \
-    --ckpt checkpoints/gamutfuse_epfl.pth --save_dir results/epfl
+    --rgb_dir my_pairs/RGB --nir_dir my_pairs/NIR \
+    --ckpt checkpoints/gamutfuse_epfl.pth --save_dir results/my_pairs
 ```
 
-or `bash scripts/test.sh datasets/EPFL checkpoints/gamutfuse_epfl.pth results/epfl`.
-
-The fused images are written as `results/epfl/<stem>.png` (8-bit RGB). Useful options:
+One fused 8-bit PNG per pair is written to `results/my_pairs/`.
 
 | Option | Meaning |
 |---|---|
 | `--align_mode instance` | per-pair alignment (default, used in the paper) |
 | `--align_mode network` | alignment by the trained `AffineAligner` |
 | `--align_mode identity` | no alignment, for pairs that are already registered |
-| `--save_aligned_nir` | also write the aligned NIR images to `<save_dir>/aligned_nir/` |
+| `--save_aligned_nir` | also write the aligned infrared images to `<save_dir>/aligned_nir/` |
 | `--save_luminance` | also write the fused and visible luminance to `<save_dir>/luminance/` |
 | `--use_gpu` | run on CUDA (or Apple MPS); without it the CPU is used |
 
-The model works on full-resolution images of any size; the per-pair alignment runs on a copy whose
-longer side is at most 512 pixels and takes a few seconds per pair on a GPU. Inference runs in float32.
+The model accepts full-resolution images of any size. The per-pair alignment runs on a copy whose
+longer side is at most 512 pixels and takes a few seconds per pair on a GPU. Inference runs in
+float32.
+
+## Pretrained models
+
+The `checkpoints/` folder contains the five models used in the paper. All use the ConvNeXt-Tiny
+backbone, were trained with the settings in [Training](#training) (seed 42), and were selected by
+the lowest validation loss.
+
+| Model | Training data | Selected epoch |
+|---|---|:---:|
+| `gamutfuse_epfl.pth` | EPFL RGB-NIR Scene (main model) | 10 / 20 |
+| `gamutfuse_llvip.pth` | LLVIP | 3 / 20 |
+| `gamutfuse_msrs.pth` | MSRS | 15 / 20 |
+| `gamutfuse_roadscene.pth` | RoadScene | 19 / 20 |
+| `gamutfuse_tno.pth` | TNO | 20 / 20 |
+
+Each file stores the weights together with the full training record: configuration,
+train/validation indices, training file names, losses and software versions. Verify the files with:
+
+```bash
+(cd checkpoints && sha256sum -c SHA256SUMS)
+```
+
+## Datasets
+
+Download the datasets from their original sources:
+
+| Dataset | Modalities | Source |
+|---|---|---|
+| EPFL RGB-NIR Scene | RGB + near-infrared | [epfl.ch](https://www.epfl.ch/labs/ivrl/research/downloads/rgb-nir-scene-dataset/) |
+| LLVIP | visible + infrared | [github.com/bupt-ai-cz/LLVIP](https://github.com/bupt-ai-cz/LLVIP) |
+| MSRS | visible + infrared | [github.com/Linfeng-Tang/MSRS](https://github.com/Linfeng-Tang/MSRS) |
+| RoadScene | visible + infrared | [github.com/hanna-xu/RoadScene](https://github.com/hanna-xu/RoadScene) |
+| TNO | visible + infrared | [figshare.com](https://figshare.com/articles/dataset/TNO_Image_Fusion_Dataset/1008029) |
+
+**Expected layout.** One folder of RGB images and one folder of infrared images:
+
+```
+datasets/<name>/{train,test}/RGB/   visible images
+datasets/<name>/{train,test}/NIR/   near-infrared or thermal infrared images
+```
+
+- The two images of a pair must have the same file name stem; extensions may differ.
+- Supported formats: BMP, JPEG, PNG and TIFF, 8 or 16 bit.
+- If the two images of a pair differ in size, the infrared image is resized to the RGB size before
+  alignment.
+
+**Paper splits.** The train/test splits are listed in `splits/<dataset>_{train,test}.txt`. For
+LLVIP, the paper evaluates every 10th pair of the sorted test list (347 pairs,
+`splits/llvip_test_subset.txt`). `scripts/prepare_split.py` builds the folders from a downloaded
+dataset:
+
+```bash
+# EPFL: category folders with <id>_rgb.tiff / <id>_nir.tiff; pairs are named <category>__<id>.tiff
+python scripts/prepare_split.py --epfl_root /path/to/nirscene1 --split splits/epfl_train.txt --out datasets/EPFL/train
+python scripts/prepare_split.py --epfl_root /path/to/nirscene1 --split splits/epfl_test.txt  --out datasets/EPFL/test
+
+# LLVIP, MSRS, RoadScene, TNO: visible and infrared images share a file name. Example for MSRS:
+python scripts/prepare_split.py --rgb_dir /path/to/msrs/visible --nir_dir /path/to/msrs/infrared \
+    --split splits/msrs_test.txt --out datasets/msrs/test
+```
+
+Links are created by default; add `--copy` to copy the files instead.
 
 ## Training
+
+```bash
+bash scripts/train.sh datasets/EPFL logs/epfl
+```
+
+This is equivalent to the full command:
 
 ```bash
 python main.py --train --use_gpu \
@@ -123,41 +192,55 @@ python main.py --train --use_gpu \
     --train_align network --logdir logs/epfl
 ```
 
-or `bash scripts/train.sh datasets/EPFL logs/epfl`. These are the settings of all released checkpoints
-(and the defaults of `main.py`). Training uses AdamW with cosine annealing over the epochs, gradient-norm
-clipping at 1.0, random 256 x 256 crops with flips and 90-degree rotations (applied identically to both
-images), and an 80/20 train/validation split drawn with the seed. After every epoch,
-`gamutfuse_latest.pth` is written, and `gamutfuse_best.pth` when the validation loss improves. The
-ImageNet weights of ConvNeXt-Tiny are downloaded by torchvision on first use
-(`--no_pretrained_backbone` trains without them).
+These are the settings of all released models and the defaults of `main.py`.
 
-`--train_align network` (default) trains the `AffineAligner` jointly with the fusion network, as for the
-released checkpoints. `--train_align identity` trains the fusion network on the pairs as given
-(the alignment and affine-prior terms then have no effect).
+| Setting | Value |
+|---|---|
+| Optimizer | AdamW, learning rate 1e-4, weight decay 1e-4 |
+| Schedule | cosine annealing over 20 epochs |
+| Batch size | 2 |
+| Gradient clipping | norm 1.0 |
+| Augmentation | random 256 x 256 crops, flips and 90-degree rotations, applied identically to both images |
+| Validation | 80/20 train/validation split drawn with the seed |
 
-To shrink a training checkpoint for sharing (drops the optimizer state and local paths, keeps the
-weights unchanged):
+After every epoch `gamutfuse_latest.pth` is written, and `gamutfuse_best.pth` is updated when the
+validation loss improves. The ImageNet weights of ConvNeXt-Tiny are downloaded by torchvision on
+first use; `--no_pretrained_backbone` trains without them.
+
+| Option | Meaning |
+|---|---|
+| `--train_align network` | train the `AffineAligner` jointly with the fusion network (default, used for the released models) |
+| `--train_align identity` | train the fusion network on the pairs as given; the alignment and affine-prior terms have no effect |
+
+<details>
+<summary>Exporting a checkpoint for sharing</summary>
+
+This drops the optimizer state and local paths and leaves the weights unchanged:
 
 ```bash
 python scripts/export_checkpoint.py --src logs/epfl/gamutfuse_best.pth --dst checkpoints/my_model.pth --dataset EPFL
 ```
+
+</details>
+
 ## Reproducing the paper
 
 All commands are run from the repository root.
 
-**1. Install and check the environment**
+### Step 1. Check the environment
+
+After [Installation](#installation):
 
 ```bash
-conda create -n gamutfuse python=3.10 -y
-conda activate gamutfuse
-pip install -r requirements.txt
-python -m unittest discover -s tests -v                # all tests must pass (CUDA tests skip without a GPU)
-(cd checkpoints && sha256sum -c SHA256SUMS)            # all five checkpoints must report OK
+python -m unittest discover -s tests -v        # all tests must pass (CUDA tests skip without a GPU)
+(cd checkpoints && sha256sum -c SHA256SUMS)    # all five checkpoints must report OK
 ```
 
-**2. Download the datasets** from the links in [Data](#data).
+### Step 2. Download the datasets
 
-**3. Build the paper's train/test folders**
+Use the links in [Datasets](#datasets).
+
+### Step 3. Build the train/test folders
 
 ```bash
 # EPFL RGB-NIR Scene
@@ -165,8 +248,8 @@ for s in train test; do
   python scripts/prepare_split.py --epfl_root /path/to/nirscene1 --split splits/epfl_$s.txt --out datasets/EPFL/$s
 done
 
-# LLVIP, MSRS, RoadScene, TNO: point --rgb_dir / --nir_dir at the folders that hold ALL visible and ALL
-# infrared images of the dataset (the split lists select the right pairs)
+# LLVIP, MSRS, RoadScene, TNO: point --rgb_dir / --nir_dir at the folders that hold ALL visible and
+# ALL infrared images of the dataset (the split lists select the right pairs)
 for d in llvip msrs roadscene tno; do
   for s in train test; do
     python scripts/prepare_split.py --rgb_dir /path/to/$d/visible --nir_dir /path/to/$d/infrared \
@@ -180,9 +263,9 @@ python scripts/prepare_split.py --rgb_dir /path/to/llvip/visible --nir_dir /path
 ```
 
 The script stops with an error if any listed pair is missing, so a successful run confirms that the
-folders contain exactly the paper's pairs.
+folders contain exactly the pairs used in the paper.
 
-**4. Reproduce the fused images with the released checkpoints**
+### Step 4. Generate the fused images
 
 ```bash
 # Main NIR result: EPFL test set (143 pairs)
@@ -206,11 +289,15 @@ python main.py --test --use_gpu --rgb_dir datasets/llvip/test_subset/RGB --nir_d
     --ckpt checkpoints/gamutfuse_epfl.pth --save_dir results/epfl_on_llvip
 ```
 
-The paper's results use the default per-pair alignment (`--align_mode instance`). Add
+The results in the paper use the default per-pair alignment (`--align_mode instance`). Add
 `--align_mode identity` (no alignment) or `--align_mode network` (trained aligner) to produce the
-corresponding comparison rows. Each run writes one fused PNG per test pair; evaluate them with the
-image-fusion metrics of your choice.
-**5. Retrain the models from scratch (optional)**
+corresponding comparison rows. Each run writes one fused PNG per test pair, which can then be
+evaluated with the image-fusion metrics of your choice.
+
+### Step 5. Retrain the models (optional)
+
+<details>
+<summary>Show the retraining commands</summary>
 
 ```bash
 bash scripts/train.sh datasets/EPFL      logs/epfl
@@ -220,10 +307,10 @@ bash scripts/train.sh datasets/roadscene logs/roadscene
 bash scripts/train.sh datasets/tno       logs/tno
 ```
 
-Each run uses the settings of the released checkpoints (20 epochs, batch size 2, seed 42, learned
-aligner in the training loop) and keeps the epoch with the lowest validation loss as
+Each run uses the settings of the released models (20 epochs, batch size 2, seed 42, learned aligner
+in the training loop) and keeps the epoch with the lowest validation loss as
 `logs/<name>/gamutfuse_best.pth`. The seeded train/validation split is the same as the one stored in
-the released checkpoints. To check, compare the stored indices:
+the released checkpoints. To check this, compare the stored indices:
 
 ```bash
 python -c "
@@ -232,29 +319,31 @@ a = load_checkpoint('checkpoints/gamutfuse_epfl.pth'); b = load_checkpoint('logs
 print('same split:', a['training_indices'] == b['training_indices'] and a['validation_indices'] == b['validation_indices'])"
 ```
 
-Then use the new checkpoint in step 4 with `--ckpt logs/<name>/gamutfuse_best.pth`. Retrained weights
-match the released ones only on identical hardware and software (see the notes below), so expect
-close but not bit-identical numbers.
+Then repeat step 4 with `--ckpt logs/<name>/gamutfuse_best.pth`. Retrained weights match the
+released ones only on identical hardware and software, so expect close but not bit-identical
+numbers.
 
-## Reproducibility notes
+</details>
 
-- The released checkpoints reproduce the paper's fused images exactly with the environment in
+### Reproducibility notes
+
+- The released models reproduce the fused images of the paper exactly with the environment in
   `requirements.txt` on an NVIDIA GPU (tested on Linux, CUDA 12.8).
-- The per-pair aligner runs several hundred optimisation steps, so very small numerical differences
-  (other GPUs, CPU instead of GPU, other library versions) can lead to slightly different transforms and
-  therefore slightly different images and scores. `--align_mode identity` and `--align_mode network`
-  are much less sensitive.
-- Training is seeded (initialisation, split, augmentation, data order) and deterministic on the same
+- The per-pair aligner runs several hundred optimization steps, so very small numerical differences
+  (other GPUs, CPU instead of GPU, other library versions) can lead to slightly different transforms
+  and therefore slightly different images and scores. `--align_mode identity` and
+  `--align_mode network` are much less sensitive.
+- Training is seeded (initialization, split, augmentation, data order) and deterministic on the same
   device and software. Bit-identical results across different hardware, thread counts or library
   versions are not guaranteed.
-- On Apple MPS the affine warp of the trained aligner runs on the CPU, because PyTorch has no MPS backward
-  kernel for `grid_sample`.
+- On Apple MPS the affine warp of the trained aligner runs on the CPU, because PyTorch has no MPS
+  backward kernel for `grid_sample`.
 
 ## Repository structure
 
 ```
 main.py                     command-line entry point (training and inference)
-models/gamutfuse.py         GamutFuse model, AffineAligner, colour reconstruction
+models/gamutfuse.py         GamutFuse model, AffineAligner, color reconstruction
 models/instance_aligner.py  per-pair affine alignment
 models/fusion_net.py        U-Net fusion network with channel attention
 models/feature_backbone.py  ConvNeXt-Tiny feature pyramid
@@ -268,9 +357,9 @@ checkpoints/                released models
 tests/                      unit and end-to-end tests
 ```
 
+## Citation
 
-
-## Citing
+If you find this work useful, please cite:
 
 ```bibtex
 @article{mahdizadeh2026gamutfuse,
@@ -281,9 +370,16 @@ tests/                      unit and end-to-end tests
 }
 ```
 
+## Acknowledgements
+
+We thank the authors of the EPFL RGB-NIR Scene, LLVIP, MSRS, RoadScene and TNO datasets for making
+their data publicly available.
+
 ## License
-MIT License
+
+This project is released under the [MIT License](LICENSE).
 
 ## Contact
-Mohammad Mahdizadeh (Paul Mahdizadeh), Paul.Mahdizadeh@gmail.com
 
+For questions, please open an issue or contact Mohammad (Paul) Mahdizadeh at
+[Paul.Mahdizadeh@gmail.com](mailto:Paul.Mahdizadeh@gmail.com).
