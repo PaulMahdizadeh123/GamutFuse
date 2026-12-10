@@ -1,7 +1,8 @@
 # GamutFuse
 
-**The manuscript is UNDER review at the moment. We will upload the code and the trained models here after it is accepted.**
-
+> [!CAUTION]
+> **The manuscript is UNDER review at the moment. We will upload the code and the trained models here after it is accepted.**
+> 
 Official PyTorch implementation of **GamutFuse**, a method for fusing RGB and IR
 images. GamutFuse aligns the NIR image to the RGB image, fuses the two in the luminance channel, and
 puts the RGB colour back with a gamut-preserving reconstruction, so the fused image keeps the
